@@ -197,20 +197,25 @@
         zoomAt(1.8, e.clientX-r.left, e.clientY-r.top);
       });
       // mouse drag to pan (desktop only; touch handled separately)
-      var drag=false, px=0, py=0, moved=0;
+      // NB: capture the pointer only once a real drag begins, never on a plain
+      // click — capturing on pointerdown would retarget the click to the stage
+      // and stop markers / popup links from receiving it.
+      var drag=false, px=0, py=0, moved=0, pid=null;
       stage.addEventListener('pointerdown',function(e){
         if(e.pointerType==='touch')return;
         if(e.target.closest('.mz-btn'))return;
-        drag=true; moved=0; px=e.clientX; py=e.clientY;
-        try{stage.setPointerCapture(e.pointerId);}catch(_){}
+        drag=true; moved=0; px=e.clientX; py=e.clientY; pid=e.pointerId;
       });
       stage.addEventListener('pointermove',function(e){
         if(!drag)return;
         var dx=e.clientX-px, dy=e.clientY-py; px=e.clientX; py=e.clientY;
         moved+=Math.abs(dx)+Math.abs(dy);
-        if(z>1){ tx+=dx; ty+=dy; apply(); stage.classList.add('grabbing'); }
+        if(z>1){
+          if(moved>6&&pid!=null){ try{stage.setPointerCapture(pid);}catch(_){} }
+          tx+=dx; ty+=dy; apply(); stage.classList.add('grabbing');
+        }
       });
-      function endDrag(e){ if(drag){drag=false;stage.classList.remove('grabbing');} }
+      function endDrag(e){ if(drag){drag=false;pid=null;stage.classList.remove('grabbing');} }
       stage.addEventListener('pointerup',endDrag);
       stage.addEventListener('pointercancel',endDrag);
       // suppress click after a real drag so it doesn't clear/open a marker
