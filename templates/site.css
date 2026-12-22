@@ -207,8 +207,17 @@ footer a:hover{color:var(--gold)}
 /* interactive WV map */
 .mapwrap{display:grid;grid-template-columns:1.32fr .68fr;gap:38px;align-items:start}
 .mapcol{min-width:0}
-.mapstage{position:relative;width:100%;box-shadow:0 12px 26px rgba(12,39,64,.24)}
-.mapstage svg{width:100%;height:auto;display:block;overflow:visible}
+.mapstage{position:relative;width:100%;aspect-ratio:1000/908.4;overflow:hidden;box-shadow:0 12px 26px rgba(12,39,64,.24);touch-action:pan-y}
+.mapstage.zoomed{cursor:grab}
+.mapstage.grabbing{cursor:grabbing}
+.mapzoom{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+.mapstage svg{width:100%;height:100%;display:block;overflow:visible}
+.mapctrl{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:6px;z-index:50}
+.mz-btn{width:34px;height:34px;border:none;border-radius:7px;background:rgba(10,31,51,.86);color:#fff;font-size:20px;line-height:1;font-weight:700;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);transition:background .15s}
+.mz-btn:hover{background:var(--gold);color:var(--navy)}
+.mz-reset{font-size:17px}
+.maphint{position:absolute;left:12px;bottom:12px;z-index:50;font-size:.68rem;font-weight:600;color:#fff;background:rgba(10,31,51,.7);padding:4px 9px;border-radius:5px;pointer-events:none;opacity:.85;transition:opacity .4s;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.mapstage.zoomed .maphint{opacity:0}
 .cty{fill:#0c2740;stroke:rgba(255,255,255,.15);stroke-width:0.7;stroke-linejoin:round}
 .rd,.cas{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .cas{stroke:#06121f}
@@ -226,7 +235,7 @@ footer a:hover{color:var(--gold)}
 .mapkey i.ki-us{border-top:2px solid #E6AC57}
 .mapkey i.ki-st{border-top:1.5px solid #c7b291}
 .mapkey i.kc{border-top:1.5px solid #c3cdd6}
-.marker{--ms:1;position:absolute;transform:translate(-50%,-50%);z-index:5}
+.marker{--ms:1;position:absolute;transform:translate(-50%,-50%) scale(calc(1/var(--z,1)));z-index:5}
 .marker.open{z-index:40}
 .marker .dot{width:calc(18px*var(--ms));height:calc(18px*var(--ms));border-radius:50%;background:var(--gold);border:calc(3px*var(--ms)) solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer;transition:transform .15s,width .18s,height .18s}
 .marker .dot:hover,.marker.open .dot{transform:scale(1.25)}

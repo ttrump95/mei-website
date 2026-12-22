@@ -6,8 +6,16 @@
     <div class="mapwrap">
       <div class="mapcol">
         <div class="mapstage" onclick="if(event.target.closest('svg')&&!event.target.closest('.marker'))mapClear()">
-          {{MAP_SVG}}
-          {{MARKERS}}
+          <div class="mapzoom">
+            {{MAP_SVG}}
+            {{MARKERS}}
+          </div>
+          <div class="mapctrl" aria-hidden="false">
+            <button type="button" class="mz-btn" data-zoom="in" aria-label="Zoom in" title="Zoom in">+</button>
+            <button type="button" class="mz-btn" data-zoom="out" aria-label="Zoom out" title="Zoom out">&minus;</button>
+            <button type="button" class="mz-btn mz-reset" data-zoom="reset" aria-label="Reset view" title="Reset view">&#8634;</button>
+          </div>
+          <div class="maphint">Scroll or pinch to zoom &middot; drag to pan</div>
         </div>
         <div class="mapkey">
           <span><i class="ki-int"></i>Interstate</span>
@@ -59,6 +67,7 @@
     }
     function pickProject(li){
       var city=li.dataset.city;
+      if(window._mapResetView)window._mapResetView();
       mapCloseAll();listClear();li.classList.add('active');
       var m=document.querySelector('.marker[data-city="'+city+'"]');
       if(m){m.classList.add('open');positionPop(m);}
@@ -140,5 +149,103 @@
     if(document.readyState!=='loading')refreshMarkers(); else document.addEventListener('DOMContentLoaded',relayout);
     if(document.fonts&&document.fonts.ready)document.fonts.ready.then(refreshMarkers);
     if(window.ResizeObserver){var ro=new ResizeObserver(relayout);var st=document.querySelector('.mapstage');if(st)ro.observe(st);}
+
+    /* ---- pan / zoom ---- */
+    (function(){
+      var stage=document.querySelector('.mapstage');
+      var zoom=document.querySelector('.mapzoom');
+      if(!stage||!zoom)return;
+      var ZMAX=4, ZMIN=1, z=1, tx=0, ty=0;
+      function clamp(){
+        var W=stage.clientWidth, H=stage.clientHeight;
+        var minx=W-z*W, miny=H-z*H;       // <=0
+        if(tx>0)tx=0; else if(tx<minx)tx=minx;
+        if(ty>0)ty=0; else if(ty<miny)ty=miny;
+      }
+      function apply(){
+        clamp();
+        zoom.style.transform='translate('+tx.toFixed(2)+'px,'+ty.toFixed(2)+'px) scale('+z.toFixed(4)+')';
+        zoom.style.setProperty('--z', z.toFixed(4));
+        stage.classList.toggle('zoomed', z>1.001);
+      }
+      function zoomAt(f, cx, cy){
+        var nz=z*f; if(nz>ZMAX)nz=ZMAX; if(nz<ZMIN)nz=ZMIN;
+        if(nz===z)return;
+        var wx=(cx-tx)/z, wy=(cy-ty)/z;   // point under cursor in map space
+        z=nz; tx=cx-z*wx; ty=cy-z*wy; apply();
+      }
+      // buttons
+      stage.querySelectorAll('.mz-btn').forEach(function(b){
+        b.addEventListener('click',function(e){
+          e.stopPropagation();
+          var k=b.dataset.zoom, W=stage.clientWidth, H=stage.clientHeight;
+          if(k==='in')zoomAt(1.5, W/2, H/2);
+          else if(k==='out')zoomAt(1/1.5, W/2, H/2);
+          else {z=1;tx=0;ty=0;apply();mapClear();}
+        });
+      });
+      // wheel zoom (desktop)
+      stage.addEventListener('wheel',function(e){
+        e.preventDefault();
+        var r=stage.getBoundingClientRect();
+        zoomAt(e.deltaY<0?1.12:1/1.12, e.clientX-r.left, e.clientY-r.top);
+      },{passive:false});
+      // double-click zoom
+      stage.addEventListener('dblclick',function(e){
+        if(e.target.closest('.marker'))return;
+        var r=stage.getBoundingClientRect();
+        zoomAt(1.8, e.clientX-r.left, e.clientY-r.top);
+      });
+      // mouse drag to pan (desktop only; touch handled separately)
+      var drag=false, px=0, py=0, moved=0;
+      stage.addEventListener('pointerdown',function(e){
+        if(e.pointerType==='touch')return;
+        if(e.target.closest('.mz-btn'))return;
+        drag=true; moved=0; px=e.clientX; py=e.clientY;
+        try{stage.setPointerCapture(e.pointerId);}catch(_){}
+      });
+      stage.addEventListener('pointermove',function(e){
+        if(!drag)return;
+        var dx=e.clientX-px, dy=e.clientY-py; px=e.clientX; py=e.clientY;
+        moved+=Math.abs(dx)+Math.abs(dy);
+        if(z>1){ tx+=dx; ty+=dy; apply(); stage.classList.add('grabbing'); }
+      });
+      function endDrag(e){ if(drag){drag=false;stage.classList.remove('grabbing');} }
+      stage.addEventListener('pointerup',endDrag);
+      stage.addEventListener('pointercancel',endDrag);
+      // suppress click after a real drag so it doesn't clear/open a marker
+      stage.addEventListener('click',function(e){ if(moved>6){e.stopPropagation();e.preventDefault();moved=0;} },true);
+      // touch: two-finger pinch + pan (one finger scrolls the page)
+      var pt=null;
+      function mid(t0,t1,r){return {x:(t0.clientX+t1.clientX)/2-r.left, y:(t0.clientY+t1.clientY)/2-r.top};}
+      function dist(t0,t1){var dx=t1.clientX-t0.clientX, dy=t1.clientY-t0.clientY;return Math.hypot(dx,dy);}
+      stage.addEventListener('touchstart',function(e){
+        if(e.touches.length===2){
+          e.preventDefault();
+          var r=stage.getBoundingClientRect();
+          pt={m:mid(e.touches[0],e.touches[1],r), d:dist(e.touches[0],e.touches[1])};
+        }
+      },{passive:false});
+      stage.addEventListener('touchmove',function(e){
+        if(e.touches.length===2&&pt){
+          e.preventDefault();
+          var r=stage.getBoundingClientRect();
+          var m=mid(e.touches[0],e.touches[1],r), d=dist(e.touches[0],e.touches[1]);
+          tx+=m.x-pt.m.x; ty+=m.y-pt.m.y;              // two-finger pan
+          var f=d/(pt.d||d), wx=(m.x-tx)/z, wy=(m.y-ty)/z, nz=z*f;
+          if(nz>ZMAX)nz=ZMAX; if(nz<ZMIN)nz=ZMIN;
+          z=nz; tx=m.x-z*wx; ty=m.y-z*wy;
+          pt={m:m,d:d}; apply();
+        }
+      },{passive:false});
+      function endTouch(e){ if(e.touches.length<2)pt=null; }
+      stage.addEventListener('touchend',endTouch);
+      stage.addEventListener('touchcancel',endTouch);
+      // keep within bounds on resize
+      window.addEventListener('resize',function(){apply();});
+      // expose a reset so list picks always show the marker in view
+      window._mapResetView=function(){z=1;tx=0;ty=0;apply();};
+      apply();
+    })();
     </script>
   </div></section>
